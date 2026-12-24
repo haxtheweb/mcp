@@ -17,6 +17,10 @@
  *   data/docs.json       Learn (learn.hax.cloud) and PRAW (hax.cloud, and
  *                        PRAW's llms.txt on GitHub): page titles, addresses
  *                        and one-line summaries
+ *   data/kits.json       the Kits of the suppliers Make certifies
+ *                        (browser.hax.cloud/kit-suppliers.json), each read
+ *                        from its supplier's /.well-known/kit-supplier.json
+ *                        and checked against kit-schema
  *
  * Run by `npm run build` (Vercel builds it on every deploy, and the nightly
  * workflow asks Vercel for a build of main). The server reads only these
@@ -34,6 +38,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  certifiedSuppliers,
+  definitionUrl,
+  supplierKits,
+} from "./kit-data.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -50,6 +59,8 @@ const SOURCES = {
   // hax.cloud redirects here
   hax: "https://www.hax.cloud/",
   prawLlms: "https://raw.githubusercontent.com/haxtheweb/praw/main/llms.txt",
+  // the Kit suppliers Make certifies, as Make serves it
+  kitSuppliers: "https://browser.hax.cloud/kit-suppliers.json",
   // each element's custom-elements.json, from webcomponents master
   // (elements/<package name>/custom-elements.json)
   webcomponents:
@@ -565,6 +576,48 @@ async function buildDocs() {
   });
 }
 
+// the Kits of every supplier Make certifies (scripts/kit-data.mjs). One
+// supplier that can't be read or doesn't validate is left out and noted; the
+// rest are still listed. A Kit is never listed from an uncertified supplier.
+async function buildKits() {
+  const { default: Ajv2020 } = await import("ajv/dist/2020.js");
+  const { default: addFormats } = await import("ajv-formats");
+  const schema = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        ROOT,
+        "node_modules/@haxtheweb/kit-schema/schemas/kit-supplier.schema.json",
+      ),
+      "utf8",
+    ),
+  );
+  const ajv = new Ajv2020({ allErrors: true, strict: false });
+  addFormats(ajv);
+  const validate = ajv.compile(schema);
+  const list = await get(SOURCES.kitSuppliers, "json");
+  const kits = [];
+  for (const entry of certifiedSuppliers(list)) {
+    try {
+      const definition = await get(definitionUrl(entry.origin), "json");
+      kits.push(...supplierKits(entry, definition, validate));
+    } catch (error) {
+      missed.push("Kits from " + entry.origin);
+      log(
+        "left out " +
+          entry.origin +
+          " (" +
+          String((error && error.message) || error) +
+          ")",
+      );
+    }
+  }
+  write("kits.json", {
+    source: SOURCES.kitSuppliers,
+    certifiedBy: text(list.certifiedBy, 100) || "hax.cloud",
+    kits,
+  });
+}
+
 await step("elements", buildElements);
 await step("element details", buildElementDetails);
 await step("skeletons and themes", async () => {
@@ -580,6 +633,7 @@ await step("skeletons and themes", async () => {
   }
 });
 await buildDocs();
+await step("certified Kits", buildKits);
 
 if (missed.length > 0) {
   log("not refreshed: " + missed.join(", "));

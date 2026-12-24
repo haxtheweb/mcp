@@ -12,12 +12,16 @@ import skeletonsFile from "../data/skeletons.json" with { type: "json" };
 import themesFile from "../data/themes.json" with { type: "json" };
 import docsFile from "../data/docs.json" with { type: "json" };
 import detailsFile from "../data/element-details.json" with { type: "json" };
+import kitsFile from "../data/kits.json" with { type: "json" };
 
 export const elements = elementsFile.elements;
 export const preferredElements = elementsFile.preferred;
 export const skeletons = skeletonsFile.skeletons;
 export const themes = themesFile.themes;
 export const docs = docsFile.docs;
+// Kits from the suppliers Make certifies (scripts/kit-data.mjs)
+export const kits = kitsFile.kits;
+export const kitsCertifiedBy = kitsFile.certifiedBy;
 
 export const elementDetails = detailsFile.elements;
 

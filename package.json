@@ -1,6 +1,6 @@
 {
   "name": "@haxtheweb/mcp",
-  "version": "0.1.0",
+  "version": "26.12.2",
   "description": "HAX connector: a remote MCP server (mcp.hax.cloud) that searches HAX and hands new sites to Make (browser.hax.cloud)",
   "scripts": {
     "build": "node scripts/build-data.mjs && node scripts/build-public.mjs",

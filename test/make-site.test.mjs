@@ -20,6 +20,7 @@ import {
 } from "../public/make/payload.js";
 import { zipStore } from "../public/make/zip.js";
 import { themeByElement } from "../src/data.js";
+import { LONG_LINK } from "../src/server.js";
 import { LIMITS, buildSite, makeLink, SiteInputError } from "../src/site.js";
 import { callTool, haxcmsNodejs } from "./helpers.mjs";
 
@@ -221,4 +222,38 @@ test("the /make/ page refuses damaged or foreign links", async () => {
     "base64url",
   );
   await assert.rejects(readPayload(future), /different version/);
+});
+
+test("make_site gives its link as a resource_link and says how long it is", async () => {
+  const result = await callTool("make_site", SITE);
+  const out = result.structuredContent;
+  assert.equal(out.linkLength, out.openUrl.length);
+  assert.equal(out.warning, undefined);
+  const link = result.content.find((c) => c.type === "resource_link");
+  assert.equal(link.uri, out.openUrl);
+  assert.equal(link.mimeType, "text/html");
+});
+
+test("make_site warns about a link too long to copy safely", async () => {
+  // varied words, so the page doesn't deflate to nothing
+  const words =
+    "course learner module week reading activity quiz video lab project rubric outcome feedback syllabus".split(
+      " ",
+    );
+  let n = 7;
+  const text = () =>
+    Array.from({ length: 400 }, () => {
+      n = (n * 16807) % 2147483647;
+      return words[n % words.length];
+    }).join(" ");
+  const pages = Array.from({ length: 10 }, (_, i) => ({
+    title: "Week " + (i + 1),
+    html: "<p>" + text() + ".</p><p>" + text() + ".</p>",
+  }));
+  const result = await callTool("make_site", { title: "Long course", pages });
+  const out = result.structuredContent;
+  assert.ok(out.linkLength > LONG_LINK, String(out.linkLength));
+  assert.match(out.warning, /characters long/);
+  assert.match(out.warning, /smaller first version/);
+  assert.match(result.content[0].text, /copy it exactly/);
 });

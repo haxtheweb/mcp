@@ -6,7 +6,9 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { handle } from "../api/mcp.js";
+import { createServer } from "../src/server.js";
 
 export const ROOT = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -38,6 +40,43 @@ export async function rpc(method, params) {
 
 export function callTool(name, args) {
   return rpc("tools/call", { name, arguments: args || {} });
+}
+
+/**
+ * A tool call on a server made with createServer(options), over an
+ * in-memory transport: for tests that pass their own data (such as Kits).
+ */
+export async function callToolWith(options, name, args) {
+  const [client, server] = InMemoryTransport.createLinkedPair();
+  await createServer(options).connect(server);
+  const pending = new Map();
+  client.onmessage = (message) => {
+    const done = pending.get(message.id);
+    if (done) {
+      pending.delete(message.id);
+      done(message);
+    }
+  };
+  await client.start();
+  let id = 1;
+  const request = (method, params) =>
+    new Promise((resolve) => {
+      const own = id++;
+      pending.set(own, resolve);
+      client.send({ jsonrpc: "2.0", id: own, method, params });
+    });
+  await request("initialize", {
+    protocolVersion: "2025-11-25",
+    capabilities: {},
+    clientInfo: { name: "test", version: "1" },
+  });
+  await client.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+  const reply = await request("tools/call", { name, arguments: args || {} });
+  await client.close();
+  if (reply.error) {
+    throw new Error(name + ": " + reply.error.message);
+  }
+  return reply.result;
 }
 
 /**
