@@ -15,6 +15,8 @@ HAX's remote MCP server. An AI assistant that speaks the [Model Context Protocol
 | `list_skeletons`      | HAX's starter sites (blog, online course, portfolio, department, landing page and more)                                                      |
 | `start_from_skeleton` | A Make link with a skeleton picked and the site name filled in (`?skeleton=&name=`)                                                          |
 | `remix_site`          | A Make link that opens a published HAX site in its import (`?remix=`)                                                                        |
+| `list_kits`           | Kits from Kit suppliers HAX certifies (Make's certified list), with who made each and whether it asks questions or carries its own code      |
+| `start_from_kit`      | The link that starts a certified Kit: a hosted Kit's own page, which asks its questions and hands the site to Make                           |
 | `search_elements`     | HAX web components by what they do, with gallery demo links                                                                                  |
 | `list_themes`         | The themes HAX ships; `make_site` takes one by its element name                                                                              |
 | `search_docs`         | [Learn HAX](https://learn.hax.cloud/) tutorials and [PRAW](https://hax.cloud/) documents                                                     |
@@ -32,19 +34,28 @@ Every tool is annotated read-only, not destructive and closed world: tools answe
 
 `make_site` names an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview) resource, `ui://hax/site-preview.html` (`src/preview.js`). Hosts that show MCP Apps, such as Claude, draw it beside the tool's answer: the site's pages drawn with real HAX elements from the HAX CDN, a page list, and **Open in Make**, which opens the same link through the host. The page's script is `public/preview/preview.js`, served from this server; it imports the MCP Apps client and DOMPurify from `public/preview/vendor/`, which `npm run build:public` copies from `node_modules` (not committed). Page HTML is sanitized before it is drawn (SECURITY.md). The theme's own layout, and images from other websites, show once the site is in Make. Clients without MCP Apps get the link as before.
 
+### Long links
+
+The whole site travels in the link, so the assistant has to copy it into its reply exactly. `make_site` reports `linkLength`, and past 8,000 characters (`LONG_LINK`) adds a `warning` telling the assistant to copy it exactly and, if it won't open, to point to the preview's Open in Make or make a smaller first version. Every tool that returns a link also returns it as a `resource_link` content block, so clients can show it as something to open without the assistant retyping it.
+
+### Kits
+
+`list_kits` and `start_from_kit` offer Kits only from the suppliers Make certifies, until the trust list v2 and suppliers.hax.cloud are live ([haxtheweb/issues#3536](https://github.com/haxtheweb/issues/issues/3536)). They are labelled "From a certified supplier", never "HAX approved": HAX certified the supplier, not the site its Kit makes. A hosted Kit asks its own questions on its own page and hands the site to Make with Open in HAX, so Make's consent screen still decides.
+
 Starting from a skeleton and remixing need no handoff: Make already takes `?skeleton=<name>&name=<site>` and `?remix=<address>`.
 
 ## Where the search data comes from
 
 `npm run build` writes `data/*.json` (`scripts/build-data.mjs`) and then `public/.well-known/kit-supplier.json` (`scripts/build-public.mjs`):
 
-| File                        | Source                                                                                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/elements.json`        | [webcomponents.hax.cloud/elements-catalog.json](https://webcomponents.hax.cloud/elements-catalog.json)                                         |
-| `data/element-details.json` | each HAX-capable element's `haxProperties` (settings, `demoSchema`) from the HAX CDN, and its `custom-elements.json` from webcomponents master |
-| `data/skeletons.json`       | haxcms-nodejs main, `src/coreConfig/skeletons/*.json`                                                                                          |
-| `data/themes.json`          | haxcms-nodejs main, `src/coreConfig/themes.json` (not hidden)                                                                                  |
-| `data/docs.json`            | Learn's and hax.cloud's `site.json` and `llms.txt`, and [PRAW's llms.txt](https://github.com/haxtheweb/praw/blob/main/llms.txt)                |
+| File                        | Source                                                                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/elements.json`        | [webcomponents.hax.cloud/elements-catalog.json](https://webcomponents.hax.cloud/elements-catalog.json)                                                                                                                    |
+| `data/element-details.json` | each HAX-capable element's `haxProperties` (settings, `demoSchema`) from the HAX CDN, and its `custom-elements.json` from webcomponents master                                                                            |
+| `data/skeletons.json`       | haxcms-nodejs main, `src/coreConfig/skeletons/*.json`                                                                                                                                                                     |
+| `data/themes.json`          | haxcms-nodejs main, `src/coreConfig/themes.json` (not hidden)                                                                                                                                                             |
+| `data/docs.json`            | Learn's and hax.cloud's `site.json` and `llms.txt`, and [PRAW's llms.txt](https://github.com/haxtheweb/praw/blob/main/llms.txt)                                                                                           |
+| `data/kits.json`            | the suppliers Make certifies ([browser.hax.cloud/kit-suppliers.json](https://browser.hax.cloud/kit-suppliers.json)), each supplier's `/.well-known/kit-supplier.json` checked against kit-schema (`scripts/kit-data.mjs`) |
 
 Vercel runs the build on every deploy, and `.github/workflows/vercel-nightly.yml` asks for a build of main every night, so the data follows HAX without commits here. A source that can't be reached keeps the copy committed in this repository (`--strict` fails instead). The server only reads these files: it fetches nothing while answering a request.
 

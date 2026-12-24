@@ -24,12 +24,15 @@ import {
   registerAppTool,
 } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
+import pkg from "../package.json" with { type: "json" };
 import { checkPages } from "./check.js";
 import {
   detailsByTag,
   docs,
   elementByTag,
   elements,
+  kits,
+  kitsCertifiedBy,
   preferredElements,
   skeletonByName,
   skeletonCategories,
@@ -54,12 +57,25 @@ import {
 } from "./site.js";
 
 export const SERVER_NAME = "hax";
-export const SERVER_VERSION = "0.1.0";
+// the HAX release this server is on: package.json, which ubiquity stamps
+// (server.json follows it; test/registry.test.mjs checks they match)
+export const SERVER_VERSION = pkg.version;
 export const DEFAULT_PUBLIC_ORIGIN = "https://mcp.hax.cloud";
 export const DEFAULT_MAKE_ORIGIN = "https://browser.hax.cloud";
 // public/icon.png's size; a test checks it against the file
 export const ICON_SIZE = "192x192";
 const GALLERY = "https://webcomponents.hax.cloud/";
+// make_site links longer than this get a warning: the assistant copies the
+// link into its reply, and one wrong character breaks the packed site
+export const LONG_LINK = 8000;
+
+function longLinkWarning(length) {
+  return (
+    "This link is " +
+    length +
+    " characters long, so copy it exactly, character for character. If the person says it won't open, a character was probably lost in copying: point them to the Open in Make button in the preview if one is shown, or make a smaller first version (the home page and short outline pages) and let them add the rest in Make."
+  );
+}
 
 const INSTRUCTIONS = [
   "HAX (haxtheweb.org) is a free, open source way to build websites, courses and portfolios out of accessible web components.",
@@ -67,7 +83,8 @@ const INSTRUCTIONS = [
   "To start someone's site: call list_skeletons and start_from_skeleton for a ready-made starter, or write the pages yourself and call make_site, using list_themes for the look and search_elements for HAX blocks to use in the page HTML.",
   "Before using a HAX element in page HTML, call get_element for its attributes and a working example. Call check_site on the pages before make_site and fix its errors (alt text on every image, a right answer on every question).",
   "Where the client shows MCP Apps, make_site's answer also shows a preview of the site in the conversation.",
-  "Both return a link for the person to open. Give it to them as a link. Make asks them before it takes the site, so nothing is made until they agree.",
+  "list_kits and start_from_kit start a site from a Kit made by a supplier HAX certifies; the Kit asks its own questions on its page.",
+  "These tools return a link for the person to open. Give it to them as a link. Make asks them before it takes the site, so nothing is made until they agree.",
   "search_docs finds Learn HAX tutorials and PRAW, HAX's own documents (why it exists, its pillars, its rules). get_install_steps covers installing HAX to run on their own machine or server.",
 ].join(" ");
 
@@ -88,6 +105,21 @@ function jsonResult(text, structured) {
     ],
     structuredContent: structured,
   };
+}
+
+// a tool answer whose link also comes as a resource_link block, so clients
+// can show it as something to open without the assistant retyping it
+function linkResult(text, structured, link) {
+  const result = jsonResult(text, structured);
+  result.content.push({
+    type: "resource_link",
+    uri: link.uri,
+    name: link.name,
+    title: link.title,
+    description: link.description,
+    mimeType: "text/html",
+  });
+  return result;
 }
 
 function errorResult(message) {
@@ -122,11 +154,14 @@ const CACHE_HINTS = {
  * @param {Object} [options]
  * @param {string} [options.publicOrigin] where this server's pages are served
  * @param {string} [options.makeOrigin] the Make to send people to
+ * @param {Array} [options.kits] certified Kits in place of data/kits.json
  */
 export function createServer(options) {
   const publicOrigin =
     (options && options.publicOrigin) || DEFAULT_PUBLIC_ORIGIN;
   const makeOrigin = (options && options.makeOrigin) || DEFAULT_MAKE_ORIGIN;
+  // the certified Kits (data/kits.json); tests pass their own
+  const kitList = (options && options.kits) || kits;
   const server = new McpServer(
     {
       name: SERVER_NAME,
@@ -466,9 +501,15 @@ export function createServer(options) {
       if (siteName && siteName.trim()) {
         url.searchParams.set("name", siteName.trim().slice(0, 200));
       }
-      return jsonResult(
+      return linkResult(
         "Open this link to start the site in Make. It asks before creating anything:",
         { openUrl: url.href, skeleton },
+        {
+          uri: url.href,
+          name: "start-" + skeleton,
+          title: "Start " + skeletonByName.get(skeleton).title + " in Make",
+          description: "Opens Make with this skeleton picked.",
+        },
       );
     },
   );
@@ -585,6 +626,8 @@ export function createServer(options) {
         siteName: z.string(),
         theme: z.string(),
         pages: z.array(z.string()),
+        linkLength: z.number(),
+        warning: z.string().optional(),
         // for the in-chat preview (left out of the text the model reads)
         preview: z
           .object({
@@ -618,7 +661,11 @@ export function createServer(options) {
           siteName: machineName(input.title),
           theme,
           pages: built.siteJson.items.map((i) => i.title),
+          linkLength: openUrl.length,
         };
+        if (openUrl.length > LONG_LINK) {
+          summary.warning = longLinkWarning(openUrl.length);
+        }
         const themeInfo = themeByElement.get(theme);
         const depthOf = (index, seen = 0) =>
           input.pages[index].parent === undefined || seen > LIMITS.maxDepth
@@ -646,8 +693,19 @@ export function createServer(options) {
             {
               type: "text",
               text:
-                "The site is ready. Give the person this link: it opens a page that hands the site to Make, which asks them before taking it.\n\n" +
+                "The site is ready. Give the person this link: it opens a page that hands the site to Make, which asks them before taking it." +
+                (summary.warning ? " " + summary.warning : "") +
+                "\n\n" +
                 JSON.stringify(summary, null, 2),
+            },
+            {
+              type: "resource_link",
+              uri: openUrl,
+              name: summary.siteName,
+              title: "Open " + built.siteJson.title + " in Make",
+              description:
+                "Hands the site to Make, which asks before taking it.",
+              mimeType: "text/html",
             },
           ],
           structuredContent: { ...summary, preview },
@@ -658,6 +716,144 @@ export function createServer(options) {
         }
         throw error;
       }
+    },
+  );
+
+  const kitShape = {
+    supplier: z.string(),
+    supplierName: z.string(),
+    owner: z.string(),
+    id: z.string(),
+    name: z.string(),
+    description: z.string(),
+    kind: z.enum(["hosted", "file"]),
+    cost: z.string(),
+    asksQuestions: z.boolean(),
+    carriesCustomCode: z.boolean(),
+    buildsInBrowser: z.boolean(),
+    theme: z.string().nullable(),
+    label: z.string(),
+  };
+  const certifiedLabel =
+    "From a certified supplier (certified by " + kitsCertifiedBy + ")";
+  const kitSummary = (k) => ({
+    supplier: k.supplier.machineName,
+    supplierName: k.supplier.name,
+    owner: k.supplier.owner,
+    id: k.id,
+    name: k.name,
+    description: k.description,
+    kind: k.kind,
+    cost: k.cost,
+    asksQuestions: k.includes.choices,
+    carriesCustomCode: k.includes.customCode,
+    buildsInBrowser: k.capabilities.buildsInBrowser,
+    theme: k.includes.theme,
+    label: certifiedLabel,
+  });
+  server.registerTool(
+    "list_kits",
+    {
+      title: "List certified Kits",
+      description:
+        "List Kits from Kit suppliers HAX certifies: starting points for a site made by someone other than HAX (a generator, a course kit, an organization's starters). Each names its supplier, whether it asks questions, and whether it carries its own code. Start one with start_from_kit. For HAX's own starters, use list_skeletons.",
+      inputSchema: {
+        query: z
+          .string()
+          .max(200)
+          .optional()
+          .describe("Words for what the site is for, such as course or lab."),
+        limit: limitField(50, 20),
+      },
+      outputSchema: {
+        kits: z.array(z.object(kitShape)),
+        certifiedBy: z.string(),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ query, limit }) => {
+      const list = rank(
+        kitList,
+        query || "",
+        { name: 3, description: 1 },
+        limit || 20,
+      ).map(kitSummary);
+      return jsonResult(
+        list.length
+          ? "Certified Kits" + (query ? ' matching "' + query + '"' : "") + ":"
+          : kitList.length
+            ? 'No certified Kit matched "' +
+              query +
+              '". Call list_kits without a query for all of them.'
+            : "No certified Kits are listed right now. HAX's own starters are in list_skeletons.",
+        { kits: list, certifiedBy: kitsCertifiedBy },
+      );
+    },
+  );
+
+  server.registerTool(
+    "start_from_kit",
+    {
+      title: "Start a site from a certified Kit",
+      description:
+        "Get the link that starts a site from a Kit list_kits returned. A hosted Kit opens on its supplier's own page, which asks the Kit's own questions (pass on what the person told you, such as levels or weeks, so they can answer them there) and then hands the site to Make, which asks the person before taking it. A file Kit is a package to add to a HAX Workbench. Give them the link and say who made the Kit.",
+      inputSchema: {
+        supplier: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("The Kit's supplier, from list_kits."),
+        kit: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("The Kit's id, from list_kits."),
+      },
+      outputSchema: {
+        openUrl: z.string(),
+        kit: z.object(kitShape),
+        next: z.string(),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ supplier, kit }) => {
+      const found = kitList.find(
+        (k) => k.supplier.machineName === supplier && k.id === kit,
+      );
+      if (!found) {
+        return errorResult(
+          "There is no certified Kit " +
+            kit +
+            " from " +
+            supplier +
+            ". Call list_kits for the Kits listed now.",
+        );
+      }
+      const summary = kitSummary(found);
+      const next =
+        found.kind === "hosted"
+          ? found.name +
+            " opens on " +
+            found.supplier.name +
+            "'s page" +
+            (found.includes.choices ? ", asks its questions" : "") +
+            " and hands the site to Make, which asks before taking it" +
+            (found.includes.customCode
+              ? ". The site carries its supplier's own code, and Make says so first"
+              : "") +
+            ". HAX certified the supplier, not this site."
+          : found.name +
+            " is a file Kit: download it from this link and add it to a HAX Workbench, which asks before installing it. HAX certified the supplier, not this file.";
+      return linkResult(
+        next,
+        { openUrl: found.url, kit: summary, next },
+        {
+          uri: found.url,
+          name: found.supplier.machineName + "-" + found.id,
+          title: found.name + " from " + found.supplier.name,
+          description: certifiedLabel,
+        },
+      );
     },
   );
 
@@ -697,9 +893,16 @@ export function createServer(options) {
       address.hash = "";
       const open = new URL("/", makeOrigin);
       open.searchParams.set("remix", address.href);
-      return jsonResult("Open this link to remix the site in Make:", {
-        openUrl: open.href,
-      });
+      return linkResult(
+        "Open this link to remix the site in Make:",
+        { openUrl: open.href },
+        {
+          uri: open.href,
+          name: "remix-site",
+          title: "Remix " + address.host + " in Make",
+          description: "Opens Make with this site in its import.",
+        },
+      );
     },
   );
 

@@ -25,12 +25,14 @@ test("every tool has a title, description, schemas and safe annotations", async 
     "check_site",
     "get_element",
     "get_install_steps",
+    "list_kits",
     "list_skeletons",
     "list_themes",
     "make_site",
     "remix_site",
     "search_docs",
     "search_elements",
+    "start_from_kit",
     "start_from_skeleton",
   ]);
   for (const tool of tools) {

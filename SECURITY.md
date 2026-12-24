@@ -36,3 +36,5 @@ These are the invariants a change must not break. The code repeats them where th
 
 - `start_from_skeleton` takes only skeletons in the bundled list.
 - `remix_site` takes only http and https addresses without a login, and drops their query and fragment.
+- `start_from_kit` takes only Kits in the bundled list, and that list holds only Kits from the suppliers Make certifies, each read from its supplier's own origin and checked against kit-schema at build time (`scripts/kit-data.mjs`); every Kit address in it is https. A Kit is labelled at most "From a certified supplier", never as approved by HAX.
+- Every link a tool returns is the same address in the text, the structured result and the `resource_link` block.
