@@ -2,10 +2,12 @@
  * Layout for the connector's pages, in DDD tokens (the HAX design system,
  * turned on by d-d-d in hax.js). Colors are DDD's; light and dark follow the
  * visitor's setting. The fallbacks after each token are the same DDD values,
- * for the moment before the design system loads.
+ * for the moment before the design system loads. Sizes and spacing are the
+ * ones DDD gives these tags once it has, so the page keeps its layout then.
  */
 :root {
   color-scheme: light dark;
+  font-size: 20px;
 }
 body {
   margin: 0;
@@ -18,14 +20,41 @@ body {
     var(--ddd-theme-default-white, #ffffff)
   );
   font-family: var(--ddd-font-primary, "Roboto", sans-serif);
-  font-size: var(--ddd-font-size-4xs, 18px);
+  font-size: var(--ddd-font-size-4xs, 16px);
   line-height: var(--ddd-lh-150, 150%);
+}
+p,
+ul {
+  margin: 0 0 var(--ddd-spacing-6, 24px);
+}
+main > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ddd-spacing-3, 12px);
+  font-size: 20px;
+}
+pre + p {
+  margin: var(--ddd-spacing-6, 24px) 0 0;
+}
+/* hax-network-bar's place until its code arrives, at the size it draws itself
+ * (compact: 48px and its border; 600px and narrower adds its row padding), so
+ * the page does not move down when it does. */
+hax-network-bar:not(:defined) {
+  display: block;
+  height: 49px;
+  background-color: var(--ddd-theme-default-coalyGray, #262626);
+}
+@media (max-width: 600px) {
+  hax-network-bar:not(:defined) {
+    height: 65px;
+  }
 }
 a {
   color: light-dark(
     var(--ddd-theme-default-link, #005fa9),
     var(--ddd-theme-default-linkLight, #cce9ff)
   );
+  font-weight: var(--ddd-font-weight-bold, 700);
 }
 a:focus-visible,
 [tabindex="-1"]:focus-visible {
@@ -42,14 +71,15 @@ h1 {
   font-family: var(--ddd-font-navigation, "Roboto Condensed", sans-serif);
   font-size: var(--ddd-font-size-l, 40px);
   font-weight: var(--ddd-font-weight-bold, 700);
-  line-height: 1.2;
-  margin: var(--ddd-spacing-1, 4px) 0 var(--ddd-spacing-2, 8px);
+  line-height: normal;
+  margin: var(--ddd-spacing-12, 48px) 0 var(--ddd-spacing-8, 32px);
   overflow-wrap: anywhere;
 }
 h2 {
   font-family: var(--ddd-font-navigation, "Roboto Condensed", sans-serif);
-  font-size: var(--ddd-font-size-s, 24px);
-  margin: var(--ddd-spacing-8, 32px) 0 var(--ddd-spacing-2, 8px);
+  font-size: var(--ddd-font-size-m, 32px);
+  line-height: normal;
+  margin: var(--ddd-spacing-8, 32px) 0 var(--ddd-spacing-4, 16px);
 }
 .eyebrow,
 .meta,
@@ -73,7 +103,6 @@ h2 {
       var(--ddd-theme-default-limestoneGray, #a2aaad),
       var(--ddd-theme-default-slateGray, #314d64)
     );
-  margin-top: var(--ddd-spacing-12, 48px);
   padding-top: var(--ddd-spacing-4, 16px);
 }
 .pages {
@@ -102,10 +131,23 @@ pre,
 code {
   font-family: var(--ddd-font-secondary, ui-monospace, monospace);
 }
+code {
+  display: inline-block;
+  margin: 0 var(--ddd-spacing-1, 4px);
+  padding: 2px var(--ddd-spacing-1, 4px);
+  line-height: 1;
+}
+pre code {
+  font-size: 16px;
+}
 pre {
+  display: inline-block;
+  box-sizing: content-box;
+  margin: var(--ddd-spacing-1, 4px) 0;
+  font-size: 20px;
   border: var(--ddd-border-sm, 2px solid #e4e5e7);
   border-radius: var(--ddd-radius-sm, 8px);
-  padding: var(--ddd-spacing-3, 12px);
+  padding: var(--ddd-spacing-4, 16px);
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
