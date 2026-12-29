@@ -1,6 +1,6 @@
 # Security
 
-Report a vulnerability privately through GitHub's security advisories on this repository ("Report a vulnerability" on the Security tab), not as a public issue.
+Report a vulnerability privately, not as a public issue, through the unified issue queue's [private vulnerability reporting](https://github.com/haxtheweb/issues/security/advisories/new) or by email to hax@psu.edu. Private reporting is turned on in `haxtheweb/issues` only, so this repository has no "Report a vulnerability" button. The full policy is the [HAX Security Policy](https://github.com/haxtheweb/issues/blob/master/SECURITY.md).
 
 ## Rules the code keeps
 
