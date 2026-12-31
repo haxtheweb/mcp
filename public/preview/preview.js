@@ -17,48 +17,17 @@
  */
 import { App } from "./vendor/ext-apps.js";
 import DOMPurify from "./vendor/purify.es.mjs";
+import { codeScheme } from "./vendor/address.js";
+import { createClean } from "./clean.js";
 
 const CDN = "https://cdn.hax.cloud/cdn/build/es6/node_modules/";
 const IMPORT_PATH =
   /^@haxtheweb\/[a-z0-9-]+\/(?:[a-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.js$/;
 const OWN_ORIGIN = new URL(import.meta.url).origin;
-const CUSTOM_TAG = /^[a-z][a-z0-9]*-[a-z0-9-]*$/;
-const UNSAFE_ADDRESS = /^\s*(javascript|vbscript|data):/i;
 
 const byId = (id) => document.getElementById(id);
 
-// no address an element could follow into code, whatever the attribute
-DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
-  if (/^on/i.test(data.attrName) || UNSAFE_ADDRESS.test(data.attrValue)) {
-    data.keepAttr = false;
-  }
-});
-
-// a page body as sanitized nodes, never as an HTML string
-export function clean(html) {
-  return DOMPurify.sanitize(String(html || ""), {
-    RETURN_DOM_FRAGMENT: true,
-    FORBID_TAGS: [
-      "script",
-      "style",
-      "iframe",
-      "object",
-      "embed",
-      "form",
-      "base",
-      "link",
-      "meta",
-    ],
-    CUSTOM_ELEMENT_HANDLING: {
-      tagNameCheck: CUSTOM_TAG,
-      attributeNameCheck: /^(?!on)[a-z][a-z0-9-]*$/i,
-      allowCustomizedBuiltInElements: false,
-    },
-    // HAX questions are made of inputs; keep their values and markers
-    ADD_TAGS: ["input"],
-    ADD_ATTR: ["data-correct", "slot", "value"],
-  });
-}
+export const clean = createClean(DOMPurify, codeScheme);
 
 const loaded = new Set();
 function loadElements(imports) {

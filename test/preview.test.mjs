@@ -97,10 +97,9 @@ test("the preview script keeps the rules SECURITY.md states", () => {
     path.join(ROOT, "public", "preview", "preview.js"),
     "utf8",
   );
-  // sanitized as nodes, never written as an HTML string
-  assert.match(source, /RETURN_DOM_FRAGMENT: true/);
+  // page HTML is drawn only through clean() (test/clean.test.mjs runs it)
+  assert.match(source, /clean = createClean\(DOMPurify, codeScheme\)/);
   assert.doesNotMatch(source, /\.innerHTML\s*=/);
-  assert.match(source, /FORBID_TAGS:[^\]]*"script"/);
   // elements only from the HAX CDN, Open in Make only to this server's /make/
   assert.match(source, /const CDN = "https:\/\/cdn\.hax\.cloud\//);
   assert.match(source, /link\.pathname === "\/make\/"/);

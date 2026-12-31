@@ -37,6 +37,11 @@ export function copyVendor() {
   for (const [from, to] of VENDOR) {
     fs.copyFileSync(path.join(ROOT, "node_modules", from), path.join(out, to));
   }
+  // the address rule check_site uses, so the preview applies the same one
+  fs.copyFileSync(
+    path.join(ROOT, "src", "address.js"),
+    path.join(out, "address.js"),
+  );
   process.stdout.write("[build-public] copied public/preview/vendor/\n");
 }
 
