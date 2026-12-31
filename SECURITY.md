@@ -25,7 +25,7 @@ These are the invariants a change must not break. The code repeats them where th
 **The in-chat preview draws only sanitized pages.**
 
 - `make_site` names a `ui://` MCP App resource (`src/preview.js`). It is a fixed page: it holds no site, and its one script is `public/preview/preview.js` from this server's own origin. The site arrives in the tool result.
-- Page HTML is sanitized with DOMPurify before it is drawn, and is drawn as nodes, never written as an HTML string: no `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<base>`, `<link>` or `<meta>`; no event handler attributes; no `javascript:`, `vbscript:` or `data:` address in any attribute. Custom elements keep their content and lowercase attributes.
+- Page HTML is sanitized with DOMPurify before it is drawn, and is drawn as nodes, never written as an HTML string: no `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<base>`, `<link>` or `<meta>`; no event handler attributes; no `javascript:`, `vbscript:` or `data:` address in any attribute, read the way a browser reads it (`src/address.js`, which `check_site` uses too). The rules are in `public/preview/clean.js`, and `test/clean.test.mjs` runs them. Custom elements keep their content and lowercase attributes.
 - HAX elements load only from the HAX CDN, and only the modules this server names from its own element list, shaped like a HAX package path (`IMPORT_PATH`).
 - Text from the site (titles, theme name) is set as text.
 - The resource declares only this server's origin and the HAX CDN for scripts, styles and images, the HAX CDN for requests, and the video hosts video-player embeds for frames.

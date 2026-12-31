@@ -13,6 +13,7 @@
  * - "warning": it may not do what the writer meant (a tag HAX doesn't have,
  *   an attribute the element doesn't read, an h1 inside a page)
  */
+import { codeScheme } from "./address.js";
 import { Parser } from "htmlparser2";
 
 // attributes any element may carry
@@ -116,9 +117,13 @@ export function checkPages(pages, data) {
               );
             }
           }
-          for (const attribute of ["href", "src", "source"]) {
+          for (const attribute of names) {
             const value = String(attributes[attribute] || "").trim();
-            if (/^(javascript|vbscript|data):/i.test(value)) {
+            const isAddress = ["href", "src", "source"].includes(attribute);
+            const scheme = codeScheme(value);
+            // "Data: what it is" can be a heading, so data: counts only in an
+            // address; HAX removes the other two from every attribute
+            if (scheme && (isAddress || scheme !== "data")) {
               add(
                 "error",
                 "The " +
@@ -126,11 +131,11 @@ export function checkPages(pages, data) {
                   " of <" +
                   tag +
                   "> is a " +
-                  value.split(":")[0] +
+                  scheme +
                   ": address, which HAX removes. Use an https address.",
                 tag,
               );
-            } else if (/^http:\/\//i.test(value)) {
+            } else if (isAddress && /^http:\/\//i.test(value)) {
               add(
                 "warning",
                 "<" +
