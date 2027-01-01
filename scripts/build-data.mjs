@@ -21,6 +21,9 @@
  *                        (browser.hax.cloud/kit-suppliers.json), each read
  *                        from its supplier's /.well-known/kit-supplier.json
  *                        and checked against kit-schema
+ *   data/port.json       create main, src/lib/port: what replaces WordPress,
+ *                        Drupal, Joomla and Grav plugins, and what their
+ *                        hooks become (scripts/port-data.mjs)
  *
  * Run by `npm run build` (Vercel builds it on every deploy, and the nightly
  * workflow asks Vercel for a build of main). The server reads only these
@@ -43,6 +46,7 @@ import {
   definitionUrl,
   supplierKits,
 } from "./kit-data.mjs";
+import { PORT_FILES, portData } from "./port-data.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -61,6 +65,8 @@ const SOURCES = {
   prawLlms: "https://raw.githubusercontent.com/haxtheweb/praw/main/llms.txt",
   // the Kit suppliers Make certifies, as Make serves it
   kitSuppliers: "https://browser.hax.cloud/kit-suppliers.json",
+  // the tables `hax port` answers from
+  port: "https://raw.githubusercontent.com/haxtheweb/create/main/src/lib/port/",
   // each element's custom-elements.json, from webcomponents master
   // (elements/<package name>/custom-elements.json)
   webcomponents:
@@ -618,6 +624,14 @@ async function buildKits() {
   });
 }
 
+async function buildPort() {
+  const files = {};
+  for (const name of PORT_FILES) {
+    files[name] = await get(SOURCES.port + name, "json");
+  }
+  write("port.json", portData(files));
+}
+
 await step("elements", buildElements);
 await step("element details", buildElementDetails);
 await step("skeletons and themes", async () => {
@@ -634,6 +648,7 @@ await step("skeletons and themes", async () => {
 });
 await buildDocs();
 await step("certified Kits", buildKits);
+await step("what replaces a plugin", buildPort);
 
 if (missed.length > 0) {
   log("not refreshed: " + missed.join(", "));

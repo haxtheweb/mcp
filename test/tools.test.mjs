@@ -23,12 +23,14 @@ test("every tool has a title, description, schemas and safe annotations", async 
   const names = tools.map((t) => t.name).sort();
   assert.deepEqual(names, [
     "check_site",
+    "find_replacement",
     "get_element",
     "get_install_steps",
     "list_kits",
     "list_skeletons",
     "list_themes",
     "make_site",
+    "map_hooks",
     "remix_site",
     "search_docs",
     "search_elements",

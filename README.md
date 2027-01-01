@@ -20,6 +20,8 @@ HAX's remote MCP server. An AI assistant that speaks the [Model Context Protocol
 | `search_elements`     | HAX web components by what they do, with gallery demo links                                                                                  |
 | `list_themes`         | The themes HAX ships; `make_site` takes one by its element name                                                                              |
 | `search_docs`         | [Learn HAX](https://learn.hax.cloud/) tutorials and [PRAW](https://hax.cloud/) documents                                                     |
+| `find_replacement`    | What does the job of a WordPress, Drupal, Joomla or Grav plugin in HAX, for one or a whole list, and what HAX does not do yet                |
+| `map_hooks`           | For porting a plugin's own code: what its hooks and declarations become in a HAX plugin                                                      |
 | `get_install_steps`   | Running HAX in the browser, with the HAX CLI, or on a server                                                                                 |
 
 Every tool is annotated read-only, not destructive and closed world: tools answer from data bundled with the server or return a link, and nothing anywhere changes until the person opens a link and says yes in Make.
@@ -56,6 +58,7 @@ Starting from a skeleton and remixing need no handoff: Make already takes `?skel
 | `data/themes.json`          | haxcms-nodejs main, `src/coreConfig/themes.json` (not hidden)                                                                                                                                                             |
 | `data/docs.json`            | Learn's and hax.cloud's `site.json` and `llms.txt`, and [PRAW's llms.txt](https://github.com/haxtheweb/praw/blob/main/llms.txt)                                                                                           |
 | `data/kits.json`            | the suppliers Make certifies ([browser.hax.cloud/kit-suppliers.json](https://browser.hax.cloud/kit-suppliers.json)), each supplier's `/.well-known/kit-supplier.json` checked against kit-schema (`scripts/kit-data.mjs`) |
+| `data/port.json`            | create main, the tables `hax port` answers from ([`src/lib/port`](https://github.com/haxtheweb/create/tree/main/src/lib/port)), with their names turned into words and links (`scripts/port-data.mjs`)                    |
 
 Vercel runs the build on every deploy, and `.github/workflows/vercel-nightly.yml` asks for a build of main every night, so the data follows HAX without commits here. A source that can't be reached keeps the copy committed in this repository (`--strict` fails instead). The server only reads these files: it fetches nothing while answering a request.
 

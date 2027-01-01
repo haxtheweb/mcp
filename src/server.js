@@ -33,6 +33,8 @@ import {
   elements,
   kits,
   kitsCertifiedBy,
+  portPlatforms,
+  portSource,
   preferredElements,
   skeletonByName,
   skeletonCategories,
@@ -46,6 +48,14 @@ import {
   previewCsp,
   previewHtml,
 } from "./preview.js";
+import {
+  VERDICT_WORDS,
+  findHook,
+  findPlugin,
+  gapsIn,
+  likelyPlatform,
+  nearPlugins,
+} from "./port.js";
 import { rank } from "./search.js";
 import {
   DEFAULT_THEME,
@@ -85,6 +95,7 @@ const INSTRUCTIONS = [
   "Where the client shows MCP Apps, make_site's answer also shows a preview of the site in the conversation.",
   "list_kits and start_from_kit start a site from a Kit made by a supplier HAX certifies; the Kit asks its own questions on its page.",
   "These tools return a link for the person to open. Give it to them as a link. Make asks them before it takes the site, so nothing is made until they agree.",
+  "find_replacement says what does the job of a WordPress, Drupal, Joomla or Grav plugin in HAX, one or a site's whole list, and what HAX does not do yet; say the gaps plainly to someone deciding whether to move. map_hooks is for people porting their own plugin's code.",
   "search_docs finds Learn HAX tutorials and PRAW, HAX's own documents (why it exists, its pillars, its rules). get_install_steps covers installing HAX to run on their own machine or server.",
 ].join(" ");
 
@@ -124,6 +135,31 @@ function linkResult(text, structured, link) {
 
 function errorResult(message) {
   return { content: [{ type: "text", text: message }], isError: true };
+}
+
+// one plugin's answer as a line
+function replacementLine(r) {
+  if (!r.listed) {
+    return (
+      "- " +
+      r.asked +
+      ": not listed" +
+      (r.near.length
+        ? " (near: " + r.near.map((n) => n.name).join(", ") + ")"
+        : "")
+    );
+  }
+  const names = (list) => list.map((x) => x.title).join("; ");
+  return (
+    "- " +
+    r.name +
+    ": " +
+    r.answer +
+    (r.covers.length ? " (" + names(r.covers) + ")" : "") +
+    "." +
+    (r.missing.length ? " Missing: " + names(r.missing) + "." : "") +
+    (r.note ? " " + r.note : "")
+  );
 }
 
 const limitField = (max, fallback) =>
@@ -951,6 +987,263 @@ export function createServer(options) {
           : 'Nothing matched "' + query + '". Try other words.',
         { results },
       );
+    },
+  );
+
+  const platformField = z
+    .enum(Object.keys(portPlatforms))
+    .describe("What the old site runs on.");
+  const namedShape = z.object({
+    kind: z.string(),
+    id: z.string(),
+    title: z.string(),
+    file: z.string().optional(),
+    link: z.string().optional(),
+  });
+  server.registerTool(
+    "find_replacement",
+    {
+      title: "What replaces this plugin in HAX?",
+      description:
+        "For someone moving a site to HAX: what does the job of their WordPress plugin, Drupal module, Joomla extension or Grav plugin. Give one name or the site's whole list. Each answer says whether HAX does it, a HAX plugin does it, HAX does part of it, does not do it yet, or has no need of it, and what is missing. Leave names out for an overview of a platform. Answers come from a fixed list of well known plugins: when one is not listed, say so instead of guessing.",
+      inputSchema: {
+        platform: platformField
+          .optional()
+          .describe(
+            "What the old site runs on. Left out, it is taken to be the platform that knows most of the names; needed for an overview.",
+          ),
+        names: z
+          .array(z.string().min(1).max(120))
+          .max(150)
+          .optional()
+          .describe(
+            "Plugins, modules or extensions, by folder name or title, such as contact-form-7 or Yoast SEO.",
+          ),
+      },
+      outputSchema: {
+        platform: z.string(),
+        guide: z.string(),
+        listed: z.number(),
+        counts: z.record(z.string(), z.number()),
+        results: z.array(
+          z.object({
+            asked: z.string(),
+            listed: z.boolean(),
+            name: z.string().optional(),
+            does: z.string().optional(),
+            verdict: z.string().optional(),
+            answer: z.string().optional(),
+            covers: z.array(namedShape).optional(),
+            missing: z.array(namedShape).optional(),
+            note: z.string().optional(),
+            near: z
+              .array(
+                z.object({
+                  name: z.string(),
+                  does: z.string(),
+                  verdict: z.string(),
+                }),
+              )
+              .optional(),
+          }),
+        ),
+        gaps: z.array(
+          z.object({
+            title: z.string(),
+            issue: z.string(),
+            wantedBy: z.array(z.string()),
+          }),
+        ),
+        source: z.string(),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ platform, names }) => {
+      const asked = [...new Set((names || []).map((n) => n.trim()))].filter(
+        Boolean,
+      );
+      const id = platform || likelyPlatform(asked, portPlatforms);
+      if (!id) {
+        return errorResult(
+          asked.length
+            ? "None of these names are in HAX's tables for WordPress, Drupal, Joomla or Grav. Say which platform they are from to see the nearest ones."
+            : "Say which platform: " +
+                Object.keys(portPlatforms).join(", ") +
+                ".",
+        );
+      }
+      const table = portPlatforms[id];
+      const results = asked.map((name) => {
+        const plugin = findPlugin(name, table);
+        return plugin
+          ? {
+              asked: name,
+              listed: true,
+              name: plugin.name,
+              does: plugin.does,
+              verdict: plugin.verdict,
+              answer: VERDICT_WORDS[plugin.verdict],
+              covers: plugin.covers,
+              missing: plugin.missing,
+              note: plugin.note,
+            }
+          : { asked: name, listed: false, near: nearPlugins(name, table) };
+      });
+      const rows = asked.length
+        ? results.filter((r) => r.listed)
+        : table.plugins;
+      const counts = {};
+      for (const verdict of Object.keys(VERDICT_WORDS)) {
+        counts[verdict] = rows.filter((r) => r.verdict === verdict).length;
+      }
+      const unlisted = results.filter((r) => !r.listed).length;
+      if (unlisted) {
+        counts.notListed = unlisted;
+      }
+      const structured = {
+        platform: id,
+        guide: table.guide,
+        listed: table.plugins.length,
+        counts,
+        results,
+        gaps: gapsIn(rows),
+        source: portSource,
+      };
+      const lines = asked.length
+        ? [
+            "What replaces these " +
+              table.label +
+              " " +
+              table.calls +
+              " in HAX:",
+            ...results.map(replacementLine),
+          ]
+        : [
+            "How " +
+              table.plugins.length +
+              " well known " +
+              table.label +
+              " " +
+              table.calls +
+              " come out in HAX:",
+            ...Object.entries(VERDICT_WORDS).map(
+              ([verdict, said]) => "- " + said + ": " + counts[verdict],
+            ),
+          ];
+      if (structured.gaps.length) {
+        lines.push(
+          "",
+          "Not in HAX yet:",
+          ...structured.gaps.map(
+            (gap) =>
+              "- " +
+              gap.title +
+              " (" +
+              gap.wantedBy.join(", ") +
+              ")" +
+              (gap.issue ? " " + gap.issue : ""),
+          ),
+        );
+      }
+      if (unlisted) {
+        lines.push(
+          "",
+          "Not listed says nothing about whether HAX does the job. The names beside it only sound alike and may be something else.",
+        );
+      }
+      lines.push("", "The guide for moving: " + table.guide);
+      return {
+        // a line for each: a whole site's list is long as JSON
+        content: [
+          { type: "text", text: lines.join("\n") },
+          {
+            type: "resource_link",
+            uri: table.guide,
+            name: "move-from-" + id,
+            title: "Move from " + table.label,
+            description:
+              "What a " +
+              table.label +
+              " site becomes in HAX, what is missing, and the steps.",
+            mimeType: "text/html",
+          },
+        ],
+        structuredContent: structured,
+      };
+    },
+  );
+
+  server.registerTool(
+    "map_hooks",
+    {
+      title: "What does this hook become in a HAX plugin?",
+      description:
+        "For developers porting their own WordPress, Drupal, Joomla or Grav plugin to a HAX plugin: what each hook, filter or event becomes, and what each kind of thing a plugin declares (a post type, block, route, setting, scheduled job) becomes. map means it has a counterpart, drop means HAX needs nothing, review means somebody has to read the code. Port the behavior and never copy the code: most of these plugins are GPL and HAX is Apache-2.0.",
+      inputSchema: {
+        platform: platformField,
+        hooks: z
+          .array(z.string().min(1).max(160))
+          .max(150)
+          .optional()
+          .describe(
+            "Hooks, filters or events the plugin uses, such as save_post, hook_form_alter or onPageInitialized. Leave out for only what declarations become.",
+          ),
+      },
+      outputSchema: {
+        platform: z.string(),
+        hooks: z.array(
+          z.object({
+            hook: z.string(),
+            do: z.string(),
+            to: z.array(namedShape),
+            note: z.string(),
+            otherPlugin: z.string().optional(),
+          }),
+        ),
+        declares: z.array(
+          z.object({
+            kind: z.string(),
+            do: z.string(),
+            to: z.array(namedShape),
+            note: z.string(),
+          }),
+        ),
+        source: z.string(),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ platform, hooks }) => {
+      const table = portPlatforms[platform];
+      const asked = [...new Set((hooks || []).map((h) => h.trim()))].filter(
+        Boolean,
+      );
+      const answers = asked.map((hook) => {
+        const found = findHook(hook, table);
+        if (found && !found.otherPlugin) {
+          return { hook, do: found.do, to: found.to, note: found.note };
+        }
+        return found
+          ? {
+              hook,
+              do: "review",
+              to: [],
+              note: "Another plugin fires this one. Look that plugin up with find_replacement.",
+              otherPlugin: found.otherPlugin,
+            }
+          : {
+              hook,
+              do: "unknown",
+              to: [],
+              note: "Not in the table. It may be the plugin's own, or one nobody has answered yet.",
+            };
+      });
+      return jsonResult("What " + table.label + " becomes in a HAX plugin:", {
+        platform,
+        hooks: answers,
+        // the full list of declarations comes when no hooks are asked for
+        declares: asked.length ? [] : table.declares,
+        source: portSource,
+      });
     },
   );
 
