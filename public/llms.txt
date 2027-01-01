@@ -10,6 +10,8 @@
 - search_elements: HAX web components by what they do.
 - list_themes: the themes HAX ships.
 - search_docs: Learn HAX tutorials and PRAW (hax.cloud) documents.
+- find_replacement: what replaces a WordPress, Drupal, Joomla or Grav plugin in HAX, and what HAX does not do yet.
+- map_hooks: what a plugin's hooks and declarations become in a HAX plugin, for developers porting one.
 - get_install_steps: running HAX in the browser, locally or on a server.
 
 ## More
